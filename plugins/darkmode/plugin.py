@@ -3,7 +3,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from framework.manifest import (
-    PluginManifest, SourceFile, Include, SettingsField, PluginsTabEntry, ReaderInvertHook,
+    PluginManifest, SourceFile, Include, SettingsField, PluginsTabEntry, ToggleHook, MainHook,
 )
 
 
@@ -30,8 +30,10 @@ def get_manifest(ctx):
                 value_text_expr="DarkModePlugin::stateName(static_cast<DarkModeState>(value))",
             ),
         ],
-        reader_invert_hook=ReaderInvertHook(
-            predicate_expr="DarkModePlugin::isDarkMode(static_cast<DarkModeState>(SETTINGS.darkModeState))",
-            include_header="activities/settings/DarkModePlugin.h",
-        ),
+        toggle_hooks=[
+            ToggleHook(key="darkModeState", code="    SETTINGS.screenInverted = SETTINGS.darkModeState ? 1 : 0;"),
+        ],
+        main_hooks=[
+            MainHook(point="early_boot", code="  SETTINGS.darkModeState = SETTINGS.screenInverted ? 1 : 0;"),
+        ],
     )

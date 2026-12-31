@@ -136,11 +136,11 @@ def restore_from_backup(yes_all: bool = False):
         sys.exit("ERROR: No USB serial ports detected — cannot restore.")
 
     cu_ports = [(d, desc) for d, desc in ports if d.startswith("/dev/cu.")]
-    recommended = cu_ports[0][0] if cu_ports else ports[0][0]
+    recommended = recommended_port(ports)
 
     print(f"\n  Found {len(ports)} serial port(s):")
     for i, (device, desc) in enumerate(ports, 1):
-        tag = "  ← recommended" if device == recommended else ""
+        tag = port_tag(device, desc, recommended)
         print(f"    {i}. {device}  —  {desc}{tag}")
 
     port_choice = input(f"\n  Press ENTER to use {recommended}, or enter 1-{len(ports)}: ").strip()
@@ -148,6 +148,8 @@ def restore_from_backup(yes_all: bool = False):
         port = recommended
     elif port_choice.isdigit() and 0 <= int(port_choice) - 1 < len(ports):
         port = ports[int(port_choice) - 1][0]
+        if not confirm_port(port, ports):
+            sys.exit("Aborted.")
     else:
         sys.exit("ERROR: Invalid port choice — aborting restore.")
 
@@ -205,11 +207,11 @@ def backup_device(yes_all: bool = False):
             return
 
     cu_ports = [(d, desc) for d, desc in ports if d.startswith("/dev/cu.")]
-    recommended = cu_ports[0][0] if cu_ports else ports[0][0]
+    recommended = recommended_port(ports)
 
     print(f"\n  Found {len(ports)} serial port(s):")
     for i, (device, desc) in enumerate(ports, 1):
-        tag = "  ← recommended" if device == recommended else ""
+        tag = port_tag(device, desc, recommended)
         print(f"    {i}. {device}  —  {desc}{tag}")
 
     choice = input(f"\n  Press ENTER to use {recommended}, or enter 1-{len(ports)}: ").strip()
@@ -218,6 +220,9 @@ def backup_device(yes_all: bool = False):
         port = recommended
     elif choice.isdigit() and 0 <= int(choice) - 1 < len(ports):
         port = ports[int(choice) - 1][0]
+        if not confirm_port(port, ports):
+            print("  Skipping backup.")
+            return
     else:
         print("  Invalid choice — skipping backup.")
         return
@@ -390,6 +395,51 @@ def list_likely_serial_ports():
     return sorted(set(ports))
 
 
+PORT_IDS: dict[str, tuple] = {}
+
+ESPRESSIF_VID = 0x303A
+BRIDGE_VIDS = {0x1A86, 0x10C4, 0x0403, 0x067B}
+OTHER_BOARD_VIDS = {0x239A, 0x1915, 0x2E8A, 0x2341, 0x1366, 0x0483}
+OTHER_BOARD_WORDS = ("rak", "meshtastic", "nrf52", "adafruit", "wiscore", "heltec", "lora", "arduino", "pico", "stlink", "j-link")
+
+
+def port_score(device, description):
+    vid, _pid = PORT_IDS.get(device, (None, None))
+    text = (device + " " + (description or "")).lower()
+    if vid in OTHER_BOARD_VIDS or any(w in text for w in OTHER_BOARD_WORDS):
+        return -1
+    if vid == ESPRESSIF_VID or "jtag" in text or "esp32" in text:
+        return 3
+    if vid in BRIDGE_VIDS or any(w in text for w in ("ch340", "ch9102", "cp210", "ftdi", "silabs")):
+        return 1
+    return 0
+
+
+def recommended_port(ports):
+    ranked = sorted(
+        ports,
+        key=lambda p: (-port_score(p[0], p[1]), 0 if p[0].startswith("/dev/cu.") else 1),
+    )
+    return ranked[0][0]
+
+
+def port_tag(device, description, recommended):
+    if device == recommended:
+        return "  ← recommended"
+    if port_score(device, description) < 0:
+        return "  (not an XTEINK)"
+    return ""
+
+
+def confirm_port(device, ports):
+    description = dict(ports).get(device, "")
+    if port_score(device, description) >= 0:
+        return True
+    print(f"\n  WARNING: {device} ({description}) does not look like an XTEINK device.")
+    print("  Flashing it with this firmware could brick it.")
+    return input("  Type YES to use it anyway: ").strip() == "YES"
+
+
 def detect_serial_ports():
     port_map: dict[str, str] = {}
 
@@ -408,6 +458,7 @@ def detect_serial_ports():
 
             if any(s in combined for s in skip_keywords):
                 continue
+            PORT_IDS[port.device] = (port.vid, port.pid)
             if any(k in combined for k in usb_keywords):
                 port_map[port.device] = port.description or "USB Serial Device"
 
@@ -533,11 +584,11 @@ def prompt_for_upload_port():
             continue
 
         cu_ports = [(d, desc) for d, desc in ports if d.startswith("/dev/cu.")]
-        recommended = cu_ports[0][0] if cu_ports else ports[0][0]
+        recommended = recommended_port(ports)
 
         print(f"\n  Found {len(ports)} serial port(s):")
         for i, (device, desc) in enumerate(ports, 1):
-            tag = "  ← recommended" if device == recommended else ""
+            tag = port_tag(device, desc, recommended)
             print(f"    {i}. {device}  —  {desc}{tag}")
 
         choice = input(f"\n  Press ENTER to use {recommended}, enter 1-{len(ports)}, or Q to Quit: ").strip()
@@ -552,6 +603,8 @@ def prompt_for_upload_port():
         if choice.isdigit():
             idx = int(choice) - 1
             if 0 <= idx < len(ports):
+                if not confirm_port(ports[idx][0], ports):
+                    continue
                 print(f"  Selected: {ports[idx][0]}")
                 return ports[idx][0]
 

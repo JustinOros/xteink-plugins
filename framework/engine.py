@@ -168,20 +168,25 @@ def patch_cross_point_settings_h(repo_dir, selected: List[SelectedPlugin]):
 # ---------------------------------------------------------------------------
 
 def _emit_for_tab_entry(e):
-    hide = ".withWebHidden()" if e.hidden_from_web else ""
-    obf = ".withObfuscated()" if e.obfuscated else ""
+    extra = ""
+    if e.obfuscated:
+        extra += " s.obfuscated = true;"
+    if e.hidden_from_web:
+        extra += " s.webHidden = true;"
     if e.kind == "enum":
         n = len(e.option_labels) if e.option_labels else 2
         dummy_opts = ", ".join(["StrId::STR_NONE_OPT"] * n)
-        return (f'  emit(SettingInfo::Enum(StrId::STR_NONE_OPT, &CrossPointSettings::{e.key}, {{{dummy_opts}}}, '
-                f'"{e.key}"){obf}{hide});')
-    if e.kind == "toggle":
-        return (f'  emit(SettingInfo::Toggle(StrId::STR_NONE_OPT, &CrossPointSettings::{e.key}, "{e.key}")'
-                f'{obf}{hide});')
-    if e.kind == "string":
-        return (f'  emit(SettingInfo::String(StrId::STR_NONE_OPT, &SETTINGS.{e.key}[0], sizeof(SETTINGS.{e.key}), '
-                f'"{e.key}"){obf}{hide});')
-    return None
+        body = (f'SettingInfo s; s.nameId = StrId::STR_NONE_OPT; s.type = SettingType::ENUM; '
+                f's.valuePtr = &CrossPointSettings::{e.key}; s.enumValues = {{{dummy_opts}}}; s.key = "{e.key}";{extra} return s;')
+    elif e.kind == "toggle":
+        body = (f'SettingInfo s; s.nameId = StrId::STR_NONE_OPT; s.type = SettingType::TOGGLE; '
+                f's.valuePtr = &CrossPointSettings::{e.key}; s.key = "{e.key}";{extra} return s;')
+    elif e.kind == "string":
+        body = (f'SettingInfo s = SettingInfo::String(StrId::STR_NONE_OPT, &SETTINGS.{e.key}[0], '
+                f'sizeof(SETTINGS.{e.key}), "{e.key}");{extra} return s;')
+    else:
+        return None
+    return f'    built(+[]() {{ {body} }}),'
 
 
 def patch_settings_list_h(repo_dir, selected: List[SelectedPlugin]):
@@ -193,7 +198,7 @@ def patch_settings_list_h(repo_dir, selected: List[SelectedPlugin]):
     for sp in selected:
         for e in sp.manifest.settings_list_entries:
             raw = e.cpp.strip().rstrip(",")
-            lines.append(f"  emit({raw});")
+            lines.append(f"    built(+[]() {{ return {raw}; }}),")
         for e in sp.manifest.plugins_tab_entries:
             entry = _emit_for_tab_entry(e)
             if entry:
@@ -202,9 +207,9 @@ def patch_settings_list_h(repo_dir, selected: List[SelectedPlugin]):
     if not lines:
         return
 
-    anchor = "  // --- KOReader Sync (web-only, uses KOReaderCredentialStore) ---"
+    anchor = "    // --- KOReader Sync (web-only, uses KOReaderCredentialStore) ---"
     contains_once(content, anchor, label)
-    block = "  // --- Plugins (web-only; on-device rows live in XteinkPluginsActivity) ---\n" + "\n".join(lines) + "\n" + anchor
+    block = "    // --- Plugins (web-only; on-device rows live in XteinkPluginsActivity) ---\n" + "\n".join(lines) + "\n" + anchor
     content = content.replace(anchor, block, 1)
 
     write_file(path, content)
@@ -220,7 +225,7 @@ def _cpp_str(text):
 
 
 def generate_plugins_activity(repo_dir, selected: List[SelectedPlugin]):
-    menu_order = ["audiobookshelf", "bookseries", "hardcover", "lockscreen", "checkers", "chess", "dinogame", "mazechase", "minesweeper", "pong", "snakegame", "solitaire", "sudoku"]
+    menu_order = ["audiobookshelf", "bookseries", "hardcover", "lockscreen", "checkers", "chess", "dinogame", "mazechase", "minesweeper", "pong", "snakegame", "solitaire", "sudoku", "theorosville"]
     ordered = sorted(selected, key=lambda sp: (menu_order.index(sp.name) if sp.name in menu_order else len(menu_order), sp.name))
     entries = [e for sp in ordered for e in sp.manifest.plugins_tab_entries
                if e.kind == "action" or (e.kind in ("enum", "toggle") and e.show_on_device)]
@@ -512,9 +517,10 @@ def patch_web_server(repo_dir, selected: List[SelectedPlugin]):
             name_block += f'        doc["name"] = "{e.label}";\n'
             name_block += '        doc["category"] = "Plugins";\n'
         name_block += "      }\n    }\n"
-        anchor = '    doc["category"] = I18N.get(s.category);\n\n    switch (s.type) {'
+        anchor = '    if (s.category != StrId::STR_NONE_OPT) doc["category"] = I18N.get(s.category);\n\n    switch (s.type) {'
         contains_once(content, anchor, label)
-        replacement = '    doc["category"] = I18N.get(s.category);\n\n' + name_block + '\n    switch (s.type) {'
+        replacement = ('    if (s.category != StrId::STR_NONE_OPT) doc["category"] = I18N.get(s.category);\n\n'
+                       + name_block + '\n    switch (s.type) {')
         content = content.replace(anchor, replacement, 1)
 
     enum_entries = [e for e in named if e.kind == "enum" and e.option_labels]
@@ -580,10 +586,9 @@ def patch_main_cpp(repo_dir, selected: List[SelectedPlugin]):
 
     display_hooks = [h.code for sp in selected for h in sp.manifest.main_hooks if h.point == "post_display_setup"]
     if display_hooks:
-        anchor = "  setupDisplayAndFonts(resume != BootResume::Splash);\n\n  switch (resume) {"
+        anchor = "  setupDisplayAndFonts(resume != BootResume::Splash);\n"
         contains_once(content, anchor, label)
-        block = "  setupDisplayAndFonts(resume != BootResume::Splash);\n\n" + \
-                "\n".join(display_hooks) + "\n\n  switch (resume) {"
+        block = anchor + "\n" + "\n".join(display_hooks) + "\n"
         content = content.replace(anchor, block, 1)
         if any("lockscreenUnlocked" in code for code in display_hooks):
             boot_anchor = "    case BootResume::Splash:\n      activityManager.goToBoot();"
@@ -595,10 +600,9 @@ def patch_main_cpp(repo_dir, selected: List[SelectedPlugin]):
 
     post_hooks = [h.code for sp in selected for h in sp.manifest.main_hooks if h.point == "post_boot"]
     if post_hooks:
-        anchor = "  // Ensure we're not still holding the power button before leaving setup\n  waitForPowerRelease();"
+        anchor = "  mappedInputManager.beginPowerInput(!isSilentReboot || suppressRestartPower, mappedInputManager.isPowerHeld());"
         contains_once(content, anchor, label)
-        block = "\n".join(post_hooks) + "\n\n" + \
-                "  // Ensure we're not still holding the power button before leaving setup\n  waitForPowerRelease();"
+        block = "\n".join(post_hooks) + "\n\n" + anchor
         content = content.replace(anchor, block, 1)
 
     write_file(path, content)

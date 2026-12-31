@@ -6,19 +6,11 @@ import subprocess
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from framework.manifest import (
-    PluginManifest, SourceFile, PluginsTabEntry, EnumValueOverride, WebOptionAppend, SettingActionEnumValue,
+    PluginManifest, SourceFile, SettingsField, PluginsTabEntry,
 )
 from framework.engine import find_first, read_file, write_file, PatchError, replace_once, contains_once
 
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
-
-# NOTE: this only extends the *static* built-in font-family list
-# (SettingsList.h's plain SettingInfo::Enum entry). CrossPoint also has a
-# second, SD-card-font-aware variant (buildFontFamilySetting()) that swaps in
-# when the user has SD-card fonts installed - Bookerly won't appear there.
-# That's a narrow pre-existing edge case (SD-card fonts + Bookerly at once)
-# left as a known follow-up rather than something this pass fully covers.
-
 
 def _generate_fonts(ctx):
     fonts_dir = os.path.join(ctx.repo_dir, "lib", "EpdFont", "builtinFonts")
@@ -93,7 +85,7 @@ def _patch_font_registration(ctx):
             continue
         decl_lines += [
             f"EpdFont {var}RegularFont(&bookerly_{size}_regular);",
-            f"EpdFontFamily {var}FontFamily(&{var}RegularFont, &{var}RegularFont, &{var}RegularFont, &{var}RegularFont);",
+            f"EpdFontFamily {var}FontFamily({size}, &{var}RegularFont, &{var}RegularFont, &{var}RegularFont, &{var}RegularFont);",
         ]
         insert_lines.append(f"  renderer.insertFont(BOOKERLY_{size}_FONT_ID, {var}FontFamily);")
     if decl_lines:
@@ -114,133 +106,25 @@ def _patch_font_registration(ctx):
         print(f"  main.cpp: registered {len(decl_lines) // 2} Bookerly size(s).")
 
 
-def _patch_font_family_enum(ctx):
-    path = find_first("CrossPointSettings.h", ctx.repo_dir)
-    content = read_file(path)
-    if "BOOKERLY" in content:
-        return
-    m = re.search(r"enum FONT_FAMILY \{(.*?)FONT_FAMILY_COUNT\s*\};", content)
-    if not m:
-        raise PatchError("CrossPointSettings.h: could not find `enum FONT_FAMILY { ... FONT_FAMILY_COUNT };`")
-    content = content[:m.start()] + m.group(0).replace("FONT_FAMILY_COUNT", "BOOKERLY, FONT_FAMILY_COUNT", 1) + content[m.end():]
-    write_file(path, content)
-    print("  CrossPointSettings.h: added FONT_FAMILY::BOOKERLY.")
-
-
-def _patch_line_spacing_and_reader_font_id(ctx):
+def _patch_reader_font_id(ctx):
     path = find_first("CrossPointSettings.cpp", ctx.repo_dir)
     content = read_file(path)
-    label = "CrossPointSettings.cpp"
-
-    if "case BOOKERLY:" not in content:
-        spacing_anchor = (
-            "    case NOTOSANS:\n"
-            "      switch (lineSpacing) {\n"
-            "        case TIGHT:\n"
-            "          return 0.90f;\n"
-            "        case NORMAL:\n"
-            "        default:\n"
-            "          return 0.95f;\n"
-            "        case WIDE:\n"
-            "          return 1.0f;\n"
-            "      }\n"
-            "  }\n"
-            "}\n"
-        )
-        spacing_replacement = (
-            "    case NOTOSANS:\n"
-            "      switch (lineSpacing) {\n"
-            "        case TIGHT:\n"
-            "          return 0.90f;\n"
-            "        case NORMAL:\n"
-            "        default:\n"
-            "          return 0.95f;\n"
-            "        case WIDE:\n"
-            "          return 1.0f;\n"
-            "      }\n"
-            "    case BOOKERLY:\n"
-            "      switch (lineSpacing) {\n"
-            "        case TIGHT:\n"
-            "          return 0.95f;\n"
-            "        case NORMAL:\n"
-            "        default:\n"
-            "          return 1.0f;\n"
-            "        case WIDE:\n"
-            "          return 1.1f;\n"
-            "      }\n"
-            "  }\n"
-            "}\n"
-        )
-        content = replace_once(content, spacing_anchor, spacing_replacement, label)
-
-    if "BOOKERLY_12_FONT_ID" not in content:
-        font_anchor = (
-            "    case NOTOSANS:\n"
-            "      switch (fontSize) {\n"
-            "        case SMALL:\n"
-            "          return NOTOSANS_12_FONT_ID;\n"
-            "        case MEDIUM:\n"
-            "        default:\n"
-            "          return NOTOSANS_14_FONT_ID;\n"
-            "        case LARGE:\n"
-            "          return NOTOSANS_16_FONT_ID;\n"
-            "        case EXTRA_LARGE:\n"
-            "          return NOTOSANS_18_FONT_ID;\n"
-            "      }\n"
-            "  }\n"
-            "}\n"
-        )
-        font_replacement = (
-            "    case NOTOSANS:\n"
-            "      switch (fontSize) {\n"
-            "        case SMALL:\n"
-            "          return NOTOSANS_12_FONT_ID;\n"
-            "        case MEDIUM:\n"
-            "        default:\n"
-            "          return NOTOSANS_14_FONT_ID;\n"
-            "        case LARGE:\n"
-            "          return NOTOSANS_16_FONT_ID;\n"
-            "        case EXTRA_LARGE:\n"
-            "          return NOTOSANS_18_FONT_ID;\n"
-            "      }\n"
-            "    case BOOKERLY:\n"
-            "      switch (fontSize) {\n"
-            "        case SMALL:\n"
-            "          return BOOKERLY_12_FONT_ID;\n"
-            "        case MEDIUM:\n"
-            "        default:\n"
-            "          return BOOKERLY_14_FONT_ID;\n"
-            "        case LARGE:\n"
-            "          return BOOKERLY_16_FONT_ID;\n"
-            "        case EXTRA_LARGE:\n"
-            "          return BOOKERLY_18_FONT_ID;\n"
-            "      }\n"
-            "  }\n"
-            "}\n"
-        )
-        content = replace_once(content, font_anchor, font_replacement, label)
-
-    write_file(path, content)
-    print("  CrossPointSettings.cpp: Bookerly line-spacing + font-id cases added.")
-
-
-def _patch_settings_list_option(ctx):
-    path = find_first("SettingsList.h", ctx.repo_dir)
-    content = read_file(path)
-    label = "SettingsList.h"
-    anchor = (
-        'SettingInfo::Enum(StrId::STR_FONT_FAMILY, &CrossPointSettings::fontFamily,\n'
-        '                          {StrId::STR_NOTO_SERIF, StrId::STR_NOTO_SANS}, "fontFamily", StrId::STR_CAT_READER),'
-    )
-    if "StrId::STR_NONE_OPT}, \"fontFamily\"" in content:
+    if "BOOKERLY_12_FONT_ID" in content:
         return
-    replacement = (
-        'SettingInfo::Enum(StrId::STR_FONT_FAMILY, &CrossPointSettings::fontFamily,\n'
-        '                          {StrId::STR_NOTO_SERIF, StrId::STR_NOTO_SANS, StrId::STR_NONE_OPT}, "fontFamily", StrId::STR_CAT_READER),'
+    anchor = "  switch (pt) {\n    case 12:\n      return NOTOSANS_12_FONT_ID;"
+    block = (
+        "  if (bookerlyEnabled) {\n"
+        "    switch (pt) {\n"
+        "      case 12:\n        return BOOKERLY_12_FONT_ID;\n"
+        "      case 16:\n        return BOOKERLY_16_FONT_ID;\n"
+        "      case 18:\n        return BOOKERLY_18_FONT_ID;\n"
+        "      case 14:\n      default:\n        return BOOKERLY_14_FONT_ID;\n"
+        "    }\n"
+        "  }\n"
     )
-    content = replace_once(content, anchor, replacement, label)
+    content = replace_once(content, anchor, block + anchor, "CrossPointSettings.cpp")
     write_file(path, content)
-    print("  SettingsList.h: fontFamily gained a 3rd (Bookerly) option.")
+    print("  CrossPointSettings.cpp: Bookerly font-id branch added.")
 
 
 def _pre_patch(ctx):
@@ -251,9 +135,7 @@ def _pre_patch(ctx):
 def _post_patch(ctx):
     print("  Registering Bookerly font family...")
     _patch_font_registration(ctx)
-    _patch_font_family_enum(ctx)
-    _patch_line_spacing_and_reader_font_id(ctx)
-    _patch_settings_list_option(ctx)
+    _patch_reader_font_id(ctx)
 
 
 def get_manifest(ctx):
@@ -265,23 +147,17 @@ def get_manifest(ctx):
             SourceFile("BookerlyPlugin.h", "src/activities/settings"),
             SourceFile("BookerlyPlugin.cpp", "src/activities/settings"),
         ],
-        setting_actions=[
-            SettingActionEnumValue("BookerlyInstalled"),
+        settings_fields=[
+            SettingsField("uint8_t bookerlyEnabled = 0;"),
         ],
         plugins_tab_entries=[
             PluginsTabEntry(
                 label="Bookerly Font",
-                kind="action",
-                action_name="BookerlyInstalled",
-                action_value_text="Installed",
-                activity_launch_expr=None,  # informational row only, matches original behaviour
+                kind="enum",
+                key="bookerlyEnabled",
+                option_labels=["Disabled", "Enabled"],
+                value_text_expr='value ? "Enabled" : "Disabled"',
             ),
-        ],
-        enum_value_overrides=[
-            EnumValueOverride(key="fontFamily", condition_expr="value == CrossPointSettings::BOOKERLY", text="Bookerly"),
-        ],
-        web_option_appends=[
-            WebOptionAppend(key="fontFamily", label="Bookerly"),
         ],
         pre_patch=_pre_patch,
         post_patch=_post_patch,

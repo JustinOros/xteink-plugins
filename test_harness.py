@@ -19,7 +19,7 @@ PLUGINS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugins"
 def run_case(template_dir, scratch_dir, names):
     if os.path.exists(scratch_dir):
         shutil.rmtree(scratch_dir)
-    shutil.copytree(template_dir, scratch_dir)
+    shutil.copytree(template_dir, scratch_dir, ignore=shutil.ignore_patterns('.git'))
     ctx = Context(repo_dir=scratch_dir, yes_all=True, prompt=False)
     selected = build_selected(names, PLUGINS_DIR, ctx)
     apply(ctx, selected)
