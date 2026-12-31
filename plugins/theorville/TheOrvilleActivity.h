@@ -2,13 +2,13 @@
 
 #include <string>
 
-#include "TheOrosvilleGame.h"
+#include "TheOrvilleGame.h"
 #include "activities/Activity.h"
 
-class TheOrosvilleActivity final : public Activity {
+class TheOrvilleActivity final : public Activity {
 public:
-    explicit TheOrosvilleActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-        : Activity("TheOrosville", renderer, mappedInput) {}
+    explicit TheOrvilleActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+        : Activity("TheOrville", renderer, mappedInput) {}
 
     void onEnter() override;
     void onExit() override;
@@ -24,6 +24,8 @@ private:
     orosville::Names names_;
     Mode mode_ = Mode::COMMAND;
     bool cleanRefresh_ = true;
+    int mapSelX_ = -1;
+    int mapSelY_ = -1;
     Mode lastDrawnMode_ = Mode::COMMAND;
     int selected_ = 0;
     int paramCommand_ = 0;
@@ -52,6 +54,7 @@ private:
     bool tapGrid(int tx, int ty, int& dir, int& dist) const;
     void handleCommand();
     void handleParam();
+    void handleMap();
     void handleEnd();
     bool tapButton(int tx, int ty, int count, int cols, int yOffset, int& index) const;
     void drawButton(int x, int y, int w, int h, const char* label, bool selected) const;
@@ -62,6 +65,7 @@ private:
     void drawStarIcon(int cx, int cy, int r, bool black) const;
     void drawMiniFoot(int cx, int cy, int s, bool black) const;
     void drawMiniBase(int cx, int cy, int s, bool black) const;
+    void drawMarker(int cx, int cy) const;
     void drawGrid() const;
     void drawStatus() const;
     void drawLog() const;

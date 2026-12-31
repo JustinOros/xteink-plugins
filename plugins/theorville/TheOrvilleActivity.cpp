@@ -1,11 +1,11 @@
-#include "TheOrosvilleActivity.h"
+#include "TheOrvilleActivity.h"
 
 #include <GfxRenderer.h>
 
 #include <cstdio>
 
 #include "MappedInputManager.h"
-#include "TheOrosvilleNames.h"
+#include "TheOrvilleNames.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -13,7 +13,7 @@ namespace {
 const char* const COMMAND_LABELS[8] = {"Warp", "Phaser", "Torpedo", "Shields", "Scan", "Map", "New", "Quit"};
 }
 
-void TheOrosvilleActivity::onEnter() {
+void TheOrvilleActivity::onEnter() {
     Activity::onEnter();
     screenW_ = renderer.getScreenWidth();
     screenH_ = renderer.getScreenHeight();
@@ -24,9 +24,9 @@ void TheOrosvilleActivity::onEnter() {
     requestUpdate();
 }
 
-void TheOrosvilleActivity::onExit() { Activity::onExit(); }
+void TheOrvilleActivity::onExit() { Activity::onExit(); }
 
-void TheOrosvilleActivity::startGame() {
+void TheOrvilleActivity::startGame() {
     const uint32_t seed = static_cast<uint32_t>(micros()) ^ (static_cast<uint32_t>(millis()) << 11);
     game_.newGame(seed, names_);
     cleanRefresh_ = true;
@@ -34,7 +34,7 @@ void TheOrosvilleActivity::startGame() {
     selected_ = 0;
 }
 
-void TheOrosvilleActivity::computeLayout() {
+void TheOrvilleActivity::computeLayout() {
     const int hints = UITheme::getInstance().getMetrics().buttonHintsHeight;
     const int headerH = 44;
     const int statusH = 64;
@@ -53,7 +53,7 @@ void TheOrosvilleActivity::computeLayout() {
     btnTop_ = screenH_ - hints - controlsH + 8;
 }
 
-int TheOrosvilleActivity::paramMin() const {
+int TheOrvilleActivity::paramMin() const {
     switch (paramCommand_) {
         case WARP:
             return paramStep_ == 0 ? 0 : 1;
@@ -66,7 +66,7 @@ int TheOrosvilleActivity::paramMin() const {
     }
 }
 
-int TheOrosvilleActivity::paramMax() const {
+int TheOrvilleActivity::paramMax() const {
     switch (paramCommand_) {
         case WARP:
             return paramStep_ == 0 ? 7 : orosville::Game::MAX_WARP;
@@ -79,7 +79,7 @@ int TheOrosvilleActivity::paramMax() const {
     }
 }
 
-int TheOrosvilleActivity::paramStepSize() const {
+int TheOrvilleActivity::paramStepSize() const {
     switch (paramCommand_) {
         case PHASER:
             return 50;
@@ -90,7 +90,7 @@ int TheOrosvilleActivity::paramStepSize() const {
     }
 }
 
-std::string TheOrosvilleActivity::paramPrompt() const {
+std::string TheOrvilleActivity::paramPrompt() const {
     char buf[64];
     switch (paramCommand_) {
         case WARP:
@@ -113,7 +113,7 @@ std::string TheOrosvilleActivity::paramPrompt() const {
     return buf;
 }
 
-void TheOrosvilleActivity::beginCommand(int command) {
+void TheOrvilleActivity::beginCommand(int command) {
     switch (command) {
         case WARP:
             paramCommand_ = WARP;
@@ -144,6 +144,7 @@ void TheOrosvilleActivity::beginCommand(int command) {
             game_.scan();
             break;
         case MAP:
+            mapSelX_ = -1;
             mode_ = Mode::MAP;
             break;
         case NEWGAME:
@@ -156,7 +157,7 @@ void TheOrosvilleActivity::beginCommand(int command) {
     requestUpdate();
 }
 
-void TheOrosvilleActivity::adjustParam(int direction) {
+void TheOrvilleActivity::adjustParam(int direction) {
     const int step = paramStepSize();
     int value = paramValue_ + direction * step;
     const int lo = paramMin();
@@ -167,7 +168,7 @@ void TheOrosvilleActivity::adjustParam(int direction) {
     paramValue_ = value;
 }
 
-void TheOrosvilleActivity::confirmParam() {
+void TheOrvilleActivity::confirmParam() {
     switch (paramCommand_) {
         case WARP:
             if (paramStep_ == 0) {
@@ -191,7 +192,7 @@ void TheOrosvilleActivity::confirmParam() {
     mode_ = game_.status() == orosville::Status::Playing ? Mode::COMMAND : Mode::END;
 }
 
-bool TheOrosvilleActivity::tapButton(int tx, int ty, int count, int cols, int yOffset, int& index) const {
+bool TheOrvilleActivity::tapButton(int tx, int ty, int count, int cols, int yOffset, int& index) const {
     for (int i = 0; i < count; i++) {
         const int x = btnLeft_ + (i % cols) * btnW_;
         const int y = btnTop_ + yOffset + (i / cols) * (btnH_ + 6);
@@ -203,7 +204,7 @@ bool TheOrosvilleActivity::tapButton(int tx, int ty, int count, int cols, int yO
     return false;
 }
 
-bool TheOrosvilleActivity::tapGrid(int tx, int ty, int& dir, int& dist) const {
+bool TheOrvilleActivity::tapGrid(int tx, int ty, int& dir, int& dist) const {
     if (tx < gridLeft_ || ty < gridTop_ || tx >= gridLeft_ + cell_ * 8 || ty >= gridTop_ + cell_ * 8) return false;
     const int cx = (tx - gridLeft_) / cell_;
     const int cy = (ty - gridTop_) / cell_;
@@ -230,7 +231,7 @@ bool TheOrosvilleActivity::tapGrid(int tx, int ty, int& dir, int& dist) const {
     return true;
 }
 
-void TheOrosvilleActivity::handleCommand() {
+void TheOrvilleActivity::handleCommand() {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
         finish();
         return;
@@ -268,7 +269,7 @@ void TheOrosvilleActivity::handleCommand() {
     }
 }
 
-void TheOrosvilleActivity::handleParam() {
+void TheOrvilleActivity::handleParam() {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
         mode_ = Mode::COMMAND;
         requestUpdate();
@@ -313,7 +314,56 @@ void TheOrosvilleActivity::handleParam() {
     }
 }
 
-void TheOrosvilleActivity::handleEnd() {
+void TheOrvilleActivity::handleMap() {
+    if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
+        mappedInput.wasPressed(MappedInputManager::Button::Power)) {
+        mode_ = Mode::COMMAND;
+        mapSelX_ = -1;
+        requestUpdate();
+        return;
+    }
+    if (mappedInput.wasPressed(MappedInputManager::Button::Confirm) && mapSelX_ >= 0) {
+        game_.warpToQuadrant(mapSelX_, mapSelY_);
+        mapSelX_ = -1;
+        mode_ = game_.status() == orosville::Status::Playing ? Mode::COMMAND : Mode::END;
+        requestUpdate();
+        return;
+    }
+    int tx = 0;
+    int ty = 0;
+    if (!mappedInput.wasScreenTapped(tx, ty)) return;
+    const int size = (screenW_ - 16) / 8;
+    const int left = (screenW_ - size * 8) / 2;
+    const int top = 60;
+    if (tx >= left && tx < left + size * 8 && ty >= top && ty < top + size * 8) {
+        const int cx = (tx - left) / size;
+        const int cy = (ty - top) / size;
+        if (cx == game_.quadX() && cy == game_.quadY()) {
+            mapSelX_ = -1;
+        } else {
+            mapSelX_ = cx;
+            mapSelY_ = cy;
+        }
+        requestUpdate();
+        return;
+    }
+    const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+    const int btnY = top + size * 8 + 14 + 3 * (lineH + 4) + 12;
+    const int w = (screenW_ - 24) / 2;
+    if (ty >= btnY && ty < btnY + btnH_) {
+        if (tx >= 8 && tx < 8 + w && mapSelX_ >= 0) {
+            game_.warpToQuadrant(mapSelX_, mapSelY_);
+            mapSelX_ = -1;
+            mode_ = game_.status() == orosville::Status::Playing ? Mode::COMMAND : Mode::END;
+        } else if (tx >= 16 + w) {
+            mapSelX_ = -1;
+            mode_ = Mode::COMMAND;
+        }
+        requestUpdate();
+    }
+}
+
+void TheOrvilleActivity::handleEnd() {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
         finish();
         return;
@@ -340,9 +390,10 @@ void TheOrosvilleActivity::handleEnd() {
     }
 }
 
-void TheOrosvilleActivity::loop() {
+void TheOrvilleActivity::loop() {
     if (mappedInput.wasBackGesture()) {
         if (mode_ == Mode::PARAM || mode_ == Mode::MAP) {
+            mapSelX_ = -1;
             mode_ = Mode::COMMAND;
             requestUpdate();
         } else {
@@ -357,17 +408,9 @@ void TheOrosvilleActivity::loop() {
         case Mode::PARAM:
             handleParam();
             break;
-        case Mode::MAP: {
-            int tx = 0;
-            int ty = 0;
-            if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
-                mappedInput.wasPressed(MappedInputManager::Button::Confirm) ||
-                mappedInput.wasPressed(MappedInputManager::Button::Power) || mappedInput.wasScreenTapped(tx, ty)) {
-                mode_ = Mode::COMMAND;
-                requestUpdate();
-            }
+        case Mode::MAP:
+            handleMap();
             break;
-        }
         case Mode::END:
             handleEnd();
             break;
@@ -378,7 +421,7 @@ void TheOrosvilleActivity::loop() {
     }
 }
 
-void TheOrosvilleActivity::drawButton(int x, int y, int w, int h, const char* label, bool selected) const {
+void TheOrvilleActivity::drawButton(int x, int y, int w, int h, const char* label, bool selected) const {
     if (selected) {
         renderer.fillRoundedRect(x, y, w, h, 8, Color::Black);
     } else {
@@ -389,14 +432,14 @@ void TheOrosvilleActivity::drawButton(int x, int y, int w, int h, const char* la
     renderer.drawText(UI_10_FONT_ID, x + (w - tw) / 2, y + (h - th) / 2, label, !selected, EpdFontFamily::BOLD);
 }
 
-void TheOrosvilleActivity::drawHeader() const {
+void TheOrvilleActivity::drawHeader() const {
     char buf[96];
     const int days10 = game_.timeLeft();
     snprintf(buf, sizeof(buf), "%s  -  %d.%d days", game_.names().ship.c_str(), days10 / 10, days10 % 10);
     renderer.drawCenteredText(UI_10_FONT_ID, 8, buf, true, EpdFontFamily::BOLD);
 }
 
-void TheOrosvilleActivity::drawRocket(int px, int py) const {
+void TheOrvilleActivity::drawRocket(int px, int py) const {
     const int c = cell_;
     const int cx = px + c / 2;
     const int noseH = c * 3 / 10;
@@ -424,7 +467,7 @@ void TheOrosvilleActivity::drawRocket(int px, int py) const {
     }
 }
 
-void TheOrosvilleActivity::drawFoot(int px, int py) const {
+void TheOrvilleActivity::drawFoot(int px, int py) const {
     const int c = cell_;
     const int hx = px + c / 2;
     const int hy = py + c * 82 / 100;
@@ -446,7 +489,7 @@ void TheOrosvilleActivity::drawFoot(int px, int py) const {
     renderer.fillRect(hx - 2, py + c * 72 / 100 - 2, 4, 4, false);
 }
 
-void TheOrosvilleActivity::drawBase(int px, int py) const {
+void TheOrvilleActivity::drawBase(int px, int py) const {
     const int c = cell_;
     const int cx = px + c / 2;
     const int cy = py + c / 2;
@@ -463,7 +506,7 @@ void TheOrosvilleActivity::drawBase(int px, int py) const {
     renderer.fillRect(cx - barH / 2, cy + hub / 2, barH, c * 22 / 100, true);
 }
 
-void TheOrosvilleActivity::drawStarIcon(int cx, int cy, int r, bool black) const {
+void TheOrvilleActivity::drawStarIcon(int cx, int cy, int r, bool black) const {
     int t = r / 4;
     if (t < 2) t = 2;
     renderer.fillRect(cx - t / 2, cy - r, t, 2 * r + 1, black);
@@ -476,7 +519,7 @@ void TheOrosvilleActivity::drawStarIcon(int cx, int cy, int r, bool black) const
     renderer.fillRect(cx - t, cy - t, 2 * t, 2 * t, black);
 }
 
-void TheOrosvilleActivity::drawMiniFoot(int cx, int cy, int s, bool black) const {
+void TheOrvilleActivity::drawMiniFoot(int cx, int cy, int s, bool black) const {
     const int hx = cx;
     const int hy = cy + s * 4 / 10;
     const int tipX[3] = {cx - s * 45 / 100, cx, cx + s * 45 / 100};
@@ -493,7 +536,7 @@ void TheOrosvilleActivity::drawMiniFoot(int cx, int cy, int s, bool black) const
     renderer.fillRect(hx - 2, hy - 2, 5, 5, black);
 }
 
-void TheOrosvilleActivity::drawMiniBase(int cx, int cy, int s, bool black) const {
+void TheOrvilleActivity::drawMiniBase(int cx, int cy, int s, bool black) const {
     const int hub = s * 3 / 10 > 3 ? s * 3 / 10 : 3;
     renderer.fillRect(cx - hub / 2, cy - hub / 2, hub, hub, black);
     renderer.fillRect(cx - s / 2, cy, s, 2, black);
@@ -501,7 +544,13 @@ void TheOrosvilleActivity::drawMiniBase(int cx, int cy, int s, bool black) const
     renderer.drawRect(cx + s / 2 - s / 5, cy - s * 3 / 10, s / 5 + 1, s * 6 / 10, black);
 }
 
-void TheOrosvilleActivity::drawGrid() const {
+void TheOrvilleActivity::drawMarker(int cx, int cy) const {
+    const int px = gridLeft_ + cx * cell_;
+    const int py = gridTop_ + cy * cell_;
+    for (int k = 1; k <= 4; k++) renderer.drawRect(px + k, py + k, cell_ - 2 * k, cell_ - 2 * k, true);
+}
+
+void TheOrvilleActivity::drawGrid() const {
     renderer.drawRect(gridLeft_ - 1, gridTop_ - 1, cell_ * 8 + 2, cell_ * 8 + 2, true);
     const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
     for (int y = 0; y < 8; y++) {
@@ -537,9 +586,28 @@ void TheOrosvilleActivity::drawGrid() const {
                               EpdFontFamily::BOLD);
         }
     }
+    if (mode_ == Mode::PARAM && paramCommand_ == WARP && paramStep_ == 1) {
+        const int tx = game_.sectorX() + orosville::Game::DX[warpDir_] * paramValue_;
+        const int ty = game_.sectorY() + orosville::Game::DY[warpDir_] * paramValue_;
+        if (tx >= 0 && ty >= 0 && tx < 8 && ty < 8) drawMarker(tx, ty);
+    } else if (mode_ == Mode::PARAM && paramCommand_ == TORPEDO) {
+        int x = game_.sectorX();
+        int y = game_.sectorY();
+        int lastX = -1;
+        int lastY = -1;
+        for (int i = 0; i < 8; i++) {
+            x += orosville::Game::DX[paramValue_];
+            y += orosville::Game::DY[paramValue_];
+            if (x < 0 || y < 0 || x >= 8 || y >= 8) break;
+            lastX = x;
+            lastY = y;
+            if (game_.sectorAt(x, y) != '.') break;
+        }
+        if (lastX >= 0) drawMarker(lastX, lastY);
+    }
 }
 
-void TheOrosvilleActivity::drawStatus() const {
+void TheOrvilleActivity::drawStatus() const {
     char buf[96];
     const int y = gridTop_ + cell_ * 8 + 8;
     snprintf(buf, sizeof(buf), "Quadrant %d-%d%s", game_.quadX() + 1, game_.quadY() + 1,
@@ -550,7 +618,7 @@ void TheOrosvilleActivity::drawStatus() const {
     renderer.drawText(UI_10_FONT_ID, 8, y + renderer.getLineHeight(UI_10_FONT_ID) + 2, buf, true);
 }
 
-void TheOrosvilleActivity::drawLog() const {
+void TheOrvilleActivity::drawLog() const {
     const auto& log = game_.log();
     const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
     const int y0 = gridTop_ + cell_ * 8 + 8 + 2 * (lineH + 2) + 6;
@@ -566,7 +634,7 @@ void TheOrosvilleActivity::drawLog() const {
     }
 }
 
-void TheOrosvilleActivity::drawControls() const {
+void TheOrvilleActivity::drawControls() const {
     if (mode_ == Mode::PARAM) {
         const std::string prompt = paramPrompt();
         renderer.drawCenteredText(UI_12_FONT_ID, btnTop_ - 2, prompt.c_str(), true, EpdFontFamily::BOLD);
@@ -583,7 +651,7 @@ void TheOrosvilleActivity::drawControls() const {
     }
 }
 
-void TheOrosvilleActivity::drawMap() const {
+void TheOrvilleActivity::drawMap() const {
     renderer.drawCenteredText(UI_12_FONT_ID, 12, "Galactic Map", true, EpdFontFamily::BOLD);
     const int size = (screenW_ - 16) / 8;
     const int left = (screenW_ - size * 8) / 2;
@@ -594,10 +662,14 @@ void TheOrosvilleActivity::drawMap() const {
             const int px = left + x * size;
             const int py = top + y * size;
             const bool here = x == game_.quadX() && y == game_.quadY();
+            const bool selected = x == mapSelX_ && y == mapSelY_;
             if (here) {
                 renderer.fillRect(px, py, size, size, true);
             } else {
                 renderer.drawRect(px, py, size, size, true);
+                if (selected) {
+                    for (int k = 2; k <= 5; k++) renderer.drawRect(px + k, py + k, size - 2 * k, size - 2 * k, true);
+                }
             }
             if (!game_.known(x, y)) {
                 const int tw = renderer.getTextWidth(UI_10_FONT_ID, "?");
@@ -621,11 +693,22 @@ void TheOrosvilleActivity::drawMap() const {
     }
     const int y = top + size * 8 + 14;
     renderer.drawText(UI_10_FONT_ID, 8, y, "Top: Krill. Bottom: base. ? = unscanned.", true);
-    renderer.drawText(UI_10_FONT_ID, 8, y + lineH + 4, "Scan reveals neighboring quadrants.", true);
-    drawButton(screenW_ / 4, y + 2 * lineH + 24, screenW_ / 2, btnH_, "Close", true);
+    renderer.drawText(UI_10_FONT_ID, 8, y + lineH + 4, "Scan reveals neighbors.", true);
+    char info[64];
+    if (mapSelX_ >= 0) {
+        const int steps = game_.quadrantSteps(mapSelX_, mapSelY_);
+        snprintf(info, sizeof(info), "To %d-%d: %d sectors, %d energy", mapSelX_ + 1, mapSelY_ + 1, steps, steps * 10);
+    } else {
+        snprintf(info, sizeof(info), "Tap a quadrant to travel there.");
+    }
+    renderer.drawText(UI_10_FONT_ID, 8, y + 2 * (lineH + 4), info, true, EpdFontFamily::BOLD);
+    const int w = (screenW_ - 24) / 2;
+    const int by = y + 3 * (lineH + 4) + 12;
+    drawButton(8, by, w, btnH_, "Go", mapSelX_ >= 0);
+    drawButton(16 + w, by, w, btnH_, "Close", false);
 }
 
-void TheOrosvilleActivity::drawEnd() const {
+void TheOrvilleActivity::drawEnd() const {
     const char* title = "";
     switch (game_.status()) {
         case orosville::Status::Won:
@@ -654,11 +737,11 @@ void TheOrosvilleActivity::drawEnd() const {
     drawButton(16 + w, top, w, btnH_, "Exit", false);
 }
 
-void TheOrosvilleActivity::render(RenderLock&&) {
+void TheOrvilleActivity::render(RenderLock&&) {
     renderer.clearScreen();
     if (mode_ == Mode::MAP) {
         drawMap();
-        GUI.drawButtonHints(renderer, "Back", "Close", "", "");
+        GUI.drawButtonHints(renderer, "Back", "Go", "", "");
     } else if (mode_ == Mode::END) {
         drawEnd();
         GUI.drawButtonHints(renderer, "Exit", "New game", "", "");

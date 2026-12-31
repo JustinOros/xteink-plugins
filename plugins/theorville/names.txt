@@ -1,4 +1,4 @@
-ship=The Orosville
+ship=The Orville
 captain=Captain Mercer
 helm=Lt. Malloy
 tactical=Cmdr. Grayson

@@ -200,6 +200,35 @@ public:
         return true;
     }
 
+    int quadrantSteps(int tqx, int tqy) const {
+        const int dx = tqx * N + N / 2 - (qx_ * N + sx_);
+        const int dy = tqy * N + N / 2 - (qy_ * N + sy_);
+        const int ax = dx < 0 ? -dx : dx;
+        const int ay = dy < 0 ? -dy : dy;
+        return ax > ay ? ax : ay;
+    }
+
+    bool warpToQuadrant(int tqx, int tqy) {
+        if (status_ != Status::Playing) return false;
+        if (tqx < 0 || tqy < 0 || tqx >= N || tqy >= N || (tqx == qx_ && tqy == qy_)) return false;
+        const int steps = quadrantSteps(tqx, tqy);
+        if (steps * 10 > energy_) {
+            say("%s: Not enough energy for that jump.", names_.engineer.c_str());
+            return false;
+        }
+        energy_ -= steps * 10;
+        timeLeft_ -= steps;
+        qx_ = tqx;
+        qy_ = tqy;
+        sx_ = N / 2;
+        sy_ = N / 2;
+        enterQuadrant();
+        say("%s: Entering quadrant %d-%d.", names_.helm.c_str(), qx_ + 1, qy_ + 1);
+        announceContacts();
+        afterAction();
+        return true;
+    }
+
     bool phasers(int amount) {
         if (status_ != Status::Playing) return false;
         if (enemyCount_ == 0) {
