@@ -1,0 +1,8 @@
+ship=The Orosville
+captain=Captain Mercer
+helm=Lt. Malloy
+tactical=Cmdr. Grayson
+science=Isaac
+engineer=LaMarr
+enemy=Krill
+base=Union Starbase
